@@ -11,7 +11,7 @@ const mode=/^\/phone\/?$/.test(location.pathname)?'phone':'desktop';
 let role=null,secure=false,expires=null,items=[],used=0,maxStorage=30*1024**2,maxFile=3*1024**2,filter='all',queue=[],busy=false,currentCode=null,codeExpires=0,polling=null,lastItems='',lastSessions='',toastTimer,started=false;
 function endpoint(path){return '/api/pocket?path='+encodeURIComponent(path);}
 function apiError(message,status){return Object.assign(new Error(message),{status});}
-async function api(path,method='GET',data){const opts={method,credentials:'same-origin',cache:'no-store',headers:{'X-View':mode}};if(method!=='GET'){opts.headers['X-Pocket']='1';if(data!==undefined){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(data);}}let res;try{res=await fetch(endpoint(path),opts);}catch{throw apiError('Cannot reach your server. Check the connection.',0);}const json=await res.json().catch(()=>({error:'Unexpected server response.'}));if(!res.ok)throw apiError(json.error||'Request failed.',res.status);return json;}
+async function api(path,method='GET',data){const opts={method,credentials:'same-origin',cache:'no-store',headers:{'X-View':mode}};if(role)opts.headers['X-Account']=username;if(method!=='GET'){opts.headers['X-Pocket']='1';if(data!==undefined){opts.headers['Content-Type']='application/json';opts.body=JSON.stringify(data);}}let res;try{res=await fetch(endpoint(path),opts);}catch{throw apiError('Cannot reach your server. Check the connection.',0);}const json=await res.json().catch(()=>({error:'Unexpected server response.'}));if(!res.ok)throw apiError(json.error||'Request failed.',res.status);return json;}
 function bytes(n){if(n<1024)return `${n} B`;if(n<1024**2)return `${(n/1024).toFixed(n<10240?1:0)} KB`;if(n<1024**3)return `${(n/1024**2).toFixed(1)} MB`;return `${(n/1024**3).toFixed(2)} GB`;}
 function timeAgo(t){const d=Math.max(0,Date.now()-t);if(d<60000)return'Just now';if(d<3600000)return`${Math.floor(d/60000)}m ago`;if(d<86400000)return`${Math.floor(d/3600000)}h ago`;return new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'});}
 function remaining(t){const sec=Math.max(0,Math.ceil((t-Date.now())/1000));return `${Math.floor(sec/60).toString().padStart(2,'0')}:${(sec%60).toString().padStart(2,'0')}`;}
@@ -23,24 +23,195 @@ function theme(t){document.documentElement.dataset.theme=t;try{localStorage.setI
 try{theme(localStorage.getItem('pocket-theme')||'dark');}catch{theme('dark');}
 $('themeButton').addEventListener('click',()=>theme(document.documentElement.dataset.theme==='dark'?'light':'dark'));
 for(const [id,n] of [['searchIcon','search'],['refresh','refresh'],['privacyIcon','shield'],['emptyIcon','inbox'],['uploadIcon','upload']])putIcon(id,n);
-function showGate(enrolled,notice=''){
- role=null;expires=null;currentCode=null;codeExpires=0;items=[];lastItems='';lastSessions='';queue=[];filter='all';$('itemsGrid').replaceChildren();$('stats').replaceChildren();$('sessionList').replaceChildren();$('previewBody').replaceChildren();$('previewActions').replaceChildren();$('previewTitle').textContent='';$('phoneCode').textContent='••• •••';$('codeCountdown').textContent='No active code';$('copyCode').hidden=true;$('search').value='';$('noteText').value='';$('noteTitle').value='';$('gateInput').value='';for(const d of ['addDialog','previewDialog'])if($(d).open)$(d).close();$('workspace').hidden=true;$('loading').hidden=true;$('gate').hidden=false;$('logout').hidden=true;errorAt('gateError',notice);
- const phone=mode==='phone';$('gateEyebrow').textContent=phone?'ONE-TIME PHONE SETUP':'BROWSER ACCESS';$('gateTitle').textContent=phone?(enrolled?'Phone already enrolled':'Enroll your phone'):'Unlock your inbox';$('gateDescription').textContent=phone?(enrolled?'This server already has an enrolled phone. Use the original browser or rotate your setup key in your hosting settings to start over.':'Enter the private setup key configured for your deployment. You only need to enroll once.'):'Generate a six-digit code on your enrolled phone and enter it below.';$('gateLabel').textContent=phone?'Phone setup key':'One-time access code';$('gateInput').type=phone?'password':'text';$('gateInput').inputMode=phone?'text':'numeric';$('gateInput').maxLength=phone?80:6;$('gateInput').placeholder=phone?'Your private setup key':'000000';$('gateInput').autocomplete=phone?'off':'one-time-code';$('gateInput').classList.toggle('setup',phone);$('gateInput').disabled=phone&&enrolled;$('browserName').hidden=phone;$('browserLabel').hidden=phone;$('gateSubmit').disabled=phone&&enrolled;$('gateSubmit').textContent=phone?'Enroll phone':'Unlock inbox';$('gateFoot').textContent=phone?'Keep the enrolled browser’s site data. Never share your setup key.':'Codes expire after two minutes and can be used only once.';$('switchMode').href=phone?'/':'/phone';$('switchMode').textContent=phone?'Open browser access':'Set up my phone instead';putIcon('gateIcon',phone?'phone':'lock');
+let username = '';
+let accountTab = 'signup';
+let legacyGate = false;
+let legacyEnrolled = false;
+
+function renderGate() {
+  const phone = mode === 'phone';
+  const useLegacy = legacyGate;
+  const isSignup = phone && accountTab === 'signup';
+  const showAccount = !useLegacy;
+  const input = $('gateInput');
+  $('accountTabs').hidden = !phone || useLegacy;
+  for (const tab of document.querySelectorAll('[data-account-tab]')) {
+    const selected = tab.dataset.accountTab === accountTab;
+    tab.classList.toggle('active', selected);
+    tab.setAttribute('aria-pressed', String(selected));
+  }
+  $('accountName').hidden = $('accountNameLabel').hidden = !showAccount;
+  $('accountName').required = showAccount;
+  $('gateEyebrow').textContent = phone ? 'PRIVATE ACCOUNT' : 'BROWSER ACCESS';
+  $('gateTitle').textContent = phone
+    ? useLegacy ? 'Original inbox' : isSignup ? 'Create your account' : 'Sign in to your inbox'
+    : useLegacy ? 'Unlock the original inbox' : 'Unlock your inbox';
+  $('gateDescription').textContent = phone
+    ? useLegacy
+      ? legacyEnrolled ? 'The original inbox already has an enrolled phone.' : 'Use the original setup key to enroll this device.'
+      : isSignup ? 'Choose a username and password to get your own private inbox.' : 'Use your username and password to open your private inbox.'
+    : useLegacy ? 'Enter a six-digit code from the original enrolled phone.' : 'Enter your username and the six-digit code from your signed-in device.';
+  $('gateLabel').textContent = phone ? useLegacy ? 'Phone setup key' : 'Password' : 'One-time access code';
+  input.type = phone ? 'password' : 'text';
+  input.inputMode = phone ? 'text' : 'numeric';
+  input.maxLength = phone ? useLegacy ? 80 : 128 : 6;
+  input.minLength = phone && !useLegacy ? 12 : 0;
+  input.placeholder = phone ? useLegacy ? 'Your private setup key' : 'At least 12 characters' : '000000';
+  input.autocomplete = phone ? useLegacy ? 'off' : isSignup ? 'new-password' : 'current-password' : 'one-time-code';
+  input.classList.toggle('setup', phone);
+  input.disabled = phone && useLegacy && legacyEnrolled;
+  $('browserName').hidden = $('browserLabel').hidden = phone;
+  $('gateSubmit').disabled = input.disabled;
+  $('gateSubmit').textContent = phone ? useLegacy ? 'Enroll phone' : isSignup ? 'Create account' : 'Sign in' : 'Unlock inbox';
+  $('gateFoot').textContent = phone
+    ? useLegacy ? 'Use this only if you already have a PocketLink setup key.' : 'Save your password. Password reset is currently unavailable.'
+    : 'Codes expire after two minutes and can be used once.';
+  $('switchMode').href = phone ? '/' : '/phone';
+  $('switchMode').textContent = phone ? 'Open browser access' : 'Create account or sign in';
+  $('legacyToggle').textContent = useLegacy ? 'Use an account instead' : 'Use the original inbox';
+  putIcon('gateIcon', phone ? 'phone' : 'lock');
 }
-function showWorkspace(info){role=info.role;expires=info.expires;secure=info.secure;maxFile=info.maxFile||maxFile;$('gate').hidden=true;$('loading').hidden=true;$('workspace').hidden=false;$('logout').hidden=mode==='phone';$('phonePanel').hidden=mode!=='phone';$('desktopHero').hidden=mode==='phone';$('greeting').textContent=mode==='phone'?'ENROLLED PHONE':'PERSONAL WORKSPACE';$('pageTitle').replaceChildren(document.createTextNode(mode==='phone'?'Your phone':'Your pocket'),make('span','','.'));$('pageSubtitle').textContent=mode==='phone'?'Share content and control browser access.':'Everything you’ve shared, in one place.';$('footerSecurity').textContent=secure?'HTTPS connection':'HTTP · trusted Wi-Fi only';$('privacyText').textContent=secure?'Only paired devices have access.':'Use trusted Wi-Fi only.';render(true);tick();}
-async function boot(){try{const me=await api('/api/me');setNet(true,null);if(me.role===mode){showWorkspace(me);await sync(true);}else showGate(me.enrolled);started=true;}catch(e){setNet(false);showGate(false,e.message);started=true;}}
-$('gateInput').addEventListener('input',()=>{if(mode==='desktop')$('gateInput').value=$('gateInput').value.replace(/\D/g,'').slice(0,6);});
-$('gateForm').addEventListener('submit',async e=>{e.preventDefault();errorAt('gateError','');const b=$('gateSubmit');b.disabled=true;try{if(mode==='phone')await api('/api/setup','POST',{key:$('gateInput').value});else{if(!/^\d{6}$/.test($('gateInput').value))throw Error('Enter all six digits.');await api('/api/login','POST',{code:$('gateInput').value,label:$('browserName').value||'Browser'});}const me=await api('/api/me');if(me.role!==mode)throw Error('Browser could not save the login cookie. Check the address and cookie settings.');$('gateInput').value='';showWorkspace(me);await sync(true);toast(mode==='phone'?'Phone enrolled.':'Inbox unlocked.');}catch(e){errorAt('gateError',e.message);}finally{b.disabled=mode==='phone'&&$('gateInput').disabled;}});
+
+function showGate(enrolled, notice = '') {
+ role=null;expires=null;currentCode=null;codeExpires=0;items=[];lastItems='';lastSessions='';queue=[];filter='all';$('itemsGrid').replaceChildren();$('stats').replaceChildren();$('sessionList').replaceChildren();$('previewBody').replaceChildren();$('previewActions').replaceChildren();$('previewTitle').textContent='';$('phoneCode').textContent='••• •••';$('codeCountdown').textContent='No active code';$('copyCode').hidden=true;$('search').value='';$('noteText').value='';$('noteTitle').value='';$('gateInput').value='';for(const d of ['addDialog','previewDialog'])if($(d).open)$(d).close();$('workspace').hidden=true;$('loading').hidden=true;$('gate').hidden=false;$('logout').hidden=true;errorAt('gateError',notice);
+  username = '';
+  legacyEnrolled = enrolled;
+  renderGate();
+}
+
+function showWorkspace(info) {
+  role = info.role;
+  username = info.username || '';
+  expires = info.expires;
+  secure = info.secure;
+  maxFile = info.maxFile || maxFile;
+  $('gate').hidden = true;
+  $('loading').hidden = true;
+  $('workspace').hidden = false;
+  $('logout').hidden = mode === 'phone';
+  $('phonePanel').hidden = mode !== 'phone';
+  $('desktopHero').hidden = mode === 'phone';
+  $('greeting').textContent = username ? '@' + username : mode === 'phone' ? 'ENROLLED PHONE' : 'PERSONAL WORKSPACE';
+  $('pageTitle').replaceChildren(document.createTextNode(mode === 'phone' ? 'Your phone' : 'Your pocket'), make('span', '', '.'));
+  $('pageSubtitle').textContent = mode === 'phone' ? 'Save content and control browser access.' : 'Everything you’ve shared, in one place.';
+  $('accessHelp').textContent = username
+    ? 'On the other device, enter ' + username + ' and the one-time code below. Access lasts 15 minutes.'
+    : 'Use the original inbox option on the other device and enter the one-time code below.';
+  $('unpairHelp').textContent = username
+    ? 'Sign out of this device and lock all browsers. Your saved inbox stays in PocketLink.'
+    : 'Unenroll this phone and revoke browser access. Your saved inbox stays in PocketLink.';
+  $('unpair').textContent = username ? 'Sign out' : 'Unenroll phone';
+  $('footerSecurity').textContent = secure ? 'HTTPS connection' : 'HTTP · local use';
+  $('privacyText').textContent = 'Only signed-in devices have access.';
+  render(true);
+  tick();
+}
+
+async function boot() {
+  try {
+    const me = await api('/api/me');
+    setNet(true);
+    if (me.role === mode) {
+      showWorkspace(me);
+      await sync(true);
+    } else showGate(me.enrolled);
+    started = true;
+  } catch (e) {
+    setNet(false);
+    showGate(false, e.message);
+    started = true;
+  }
+}
+
+for (const tab of document.querySelectorAll('[data-account-tab]')) {
+  tab.addEventListener('click', () => {
+    accountTab = tab.dataset.accountTab;
+    $('gateInput').value = '';
+    errorAt('gateError', '');
+    renderGate();
+  });
+}
+$('legacyToggle').addEventListener('click', () => {
+  legacyGate = !legacyGate;
+  $('gateInput').value = '';
+  errorAt('gateError', '');
+  renderGate();
+});
+$('gateInput').addEventListener('input', () => {
+  if (mode === 'desktop') $('gateInput').value = $('gateInput').value.replace(/\D/g, '').slice(0, 6);
+});
+$('gateForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const input = $('gateInput');
+  const button = $('gateSubmit');
+  if (button.disabled) return;
+  errorAt('gateError', '');
+  button.disabled = true;
+  const handle = legacyGate ? '' : $('accountName').value;
+  try {
+    if (mode === 'phone') {
+      if (legacyGate) await api('/api/setup', 'POST', {key: input.value});
+      else await api('/api/' + accountTab, 'POST', {username: handle, password: input.value});
+    } else {
+      if (!/^\d{6}$/.test(input.value)) throw Error('Enter all six digits.');
+      await api('/api/login', 'POST', {username: handle, code: input.value, label: $('browserName').value || 'Browser'});
+    }
+    input.value = '';
+    const me = await api('/api/me');
+    if (me.role !== mode) throw Error('The browser could not save your session. Check its cookie settings.');
+    showWorkspace(me);
+    await sync(true);
+    toast(mode === 'phone' ? 'Inbox ready.' : 'Inbox unlocked.');
+  } catch (e) {
+    errorAt('gateError', e.message);
+  } finally {
+    button.disabled = input.disabled;
+  }
+});
 async function lock(){try{await api('/api/logout','POST',{});showGate(true);toast('Browser locked.');}catch(e){toast(e.message,true);}}
 $('logout').addEventListener('click',lock);
 function handleError(e){if(e.status===401&&role){showGate(true,'Your access ended. Generate a new code on your phone.');}else toast(e.message||'Something went wrong.',true);}
 async function sync(force=false){if(polling){if(!force)return;await polling;}if(!role)return;const task=syncInbox(force);polling=task;try{await task;}finally{if(polling===task)polling=null;}}
-async function syncInbox(force){try{const me=await api('/api/me');if(me.role!==mode){showGate(me.enrolled,'Your access ended. Sign in again.');return;}expires=me.expires;if(mode==='phone'&&currentCode&&me.activeCodeExpires!==codeExpires){currentCode=null;codeExpires=0;tick();}const data=await api('/api/items');if(!role)return;items=data.items;used=data.used;maxStorage=data.maxStorage;const sig=JSON.stringify(items.map(i=>[i.id,i.created,i.name,i.size]));if(force||sig!==lastItems){lastItems=sig;render(true);}if(mode==='phone'){const s=await api('/api/sessions');const sig2=JSON.stringify(s.sessions);if(force||sig2!==lastSessions){lastSessions=sig2;renderSessions(s.sessions);}}setNet(true,null);}catch(e){if(e.status===401)showGate(true,'Your access ended. Sign in again.');else{setNet(false);if(force)toast(e.message,true);}}}
+async function syncInbox(force) {
+  try {
+    const data = await api('/api/snapshot');
+    const me = data.me;
+    if (!role || me.role !== mode || (me.username || '') !== username) return;
+    expires = me.expires;
+    if (mode === 'phone' && currentCode && me.activeCodeExpires !== codeExpires) {
+      currentCode = null;
+      codeExpires = 0;
+      tick();
+    }
+    items = data.items;
+    used = data.used;
+    maxStorage = data.maxStorage;
+    const itemSignature = JSON.stringify(items.map(i => [i.id, i.created, i.name, i.size]));
+    if (force || itemSignature !== lastItems) {
+      lastItems = itemSignature;
+      render(true);
+    }
+    if (mode === 'phone') {
+      const sessionSignature = JSON.stringify(data.sessions);
+      if (force || sessionSignature !== lastSessions) {
+        lastSessions = sessionSignature;
+        renderSessions(data.sessions);
+      }
+    }
+    setNet(true);
+  } catch (e) {
+    if (e.status === 401) showGate(false, 'Your access ended. Sign in again.');
+    else {
+      setNet(false);
+      if (force) toast(e.message, true);
+    }
+  }
+}
 function categoryCount(k){return k==='all'?items.length:items.filter(i=>i.kind===k).length;}
 function nav(container){container.replaceChildren();for(const [k,l,i]of categories){const b=make('button','nav-btn'+(filter===k?' active':''));b.type='button';b.setAttribute('aria-pressed',String(filter===k));b.append(icon(i),make('span','',l),make('span','nav-count',categoryCount(k)));b.addEventListener('click',()=>{filter=k;render(false);});container.append(b);}}
 function render(full){if(!role)return;nav($('sideNav'));nav($('mobileTabs'));if(full){$('stats').replaceChildren();for(const [k,label,i]of [['all','Total items','inbox'],['text','Notes','text'],['image','Photos','image'],['link','Links','link']]){const card=make('div','stat'),ic=make('span','stat-icon'),txt=make('div');ic.append(icon(i));txt.append(make('strong','',categoryCount(k)),make('small','',label));card.append(ic,txt);$('stats').append(card);}const pct=Math.min(100,Math.round(used/maxStorage*1000)/10);$('storagePct').textContent=pct<1&&pct>0?'<1%':`${Math.round(pct)}%`;$('storageFill').style.width=pct+'%';$('storageText').textContent=`${bytes(used)} of ${bytes(maxStorage)} used`;}
  const q=$('search').value.trim().toLowerCase();let shown=items.filter(i=>(filter==='all'||i.kind===filter)&&(!q||`${i.name} ${i.text||''} ${i.source}`.toLowerCase().includes(q)));const sort=$('sort').value;if(sort==='old')shown.sort((a,b)=>a.created-b.created);else if(sort==='name')shown.sort((a,b)=>a.name.localeCompare(b.name));else shown.sort((a,b)=>b.created-a.created);$('listTitle').textContent=categories.find(c=>c[0]===filter)?.[1]||'All items';$('itemCount').textContent=`${shown.length} ${shown.length===1?'item':'items'}`;$('itemsGrid').replaceChildren();for(const i of shown)$('itemsGrid').append(card(i));$('empty').hidden=shown.length>0;$('emptyTitle').textContent=items.length?'No matching items':'Nothing in your pocket yet';$('emptyText').textContent=items.length?'Try a different search or category.':'Add a note, a link or choose photos and files from your phone.';$('emptyAdd').hidden=items.length>0;}
-function fileURL(i,download=false){return endpoint('/api/items/'+i.id+'/file')+(download?'&download=1':'');}
+function fileURL(i,download=false){return endpoint('/api/items/'+i.id+'/file')+'&view='+mode+'&account='+encodeURIComponent(username)+(download?'&download=1':'');}
 function action(label,ic,fn,cls=''){const b=make('button','mini-action '+cls);b.type='button';b.append(icon(ic));if(label)b.append(make('span','',label));b.addEventListener('click',fn);return b;}
 function card(i){const c=make('article','item-card'),p=make('button','item-preview'+(i.kind==='text'?' text-preview':i.kind==='link'?' link-preview':''));p.type='button';p.setAttribute('aria-label','Preview '+i.name);p.append(make('span','kind-badge',labels[i.kind]||'File'));if(i.kind==='text')p.append(make('span','text-snippet',i.text));else{const ci=make('span','card-icon');ci.append(icon(i.kind));p.append(ci);if(i.kind==='image'&&fileURL(i)){const img=make('img');img.src=fileURL(i);img.alt='';img.loading='lazy';img.addEventListener('error',()=>img.hidden=true);p.append(img);}}p.addEventListener('click',()=>preview(i));const b=make('div','item-body'),name=make('button','item-name',i.name);name.title=i.name;name.type='button';name.addEventListener('click',()=>preview(i));const meta=make('div','item-meta');meta.append(make('span','',`${i.source} · ${timeAgo(i.created)}`),make('span','',bytes(i.size||0)));const a=make('div','item-actions');if(i.text!==undefined){a.append(action('Copy','copy',()=>copy(i.text)));if(i.kind==='link')a.append(action('Open','external',()=>openLink(i.text)));}else{a.append(action('Download','download',()=>download(i)));}if(mode==='phone'){const d=action('','trash',()=>remove(i),'delete');d.title='Delete '+i.name;d.setAttribute('aria-label','Delete '+i.name);a.append(d);}b.append(name,meta,a);c.append(p,b);return c;}
 $('search').addEventListener('input',()=>render(false));$('sort').addEventListener('change',()=>render(false));$('refresh').addEventListener('click',()=>sync(true));
@@ -62,13 +233,13 @@ function addFiles(fs){if(busy)return;let bad=0;for(const f of fs){if(f.size<=0||
 function renderQueue(){const box=$('fileQueue');box.replaceChildren();for(const f of queue){const r=make('div','queue-row'),t=make('div');t.append(make('strong','',f.name),make('small','',bytes(f.size)));const b=make('button','','×');b.type='button';b.disabled=busy;b.setAttribute('aria-label','Remove '+f.name);b.addEventListener('click',()=>{queue=queue.filter(x=>x!==f);renderQueue();});r.append(t,b);box.append(r);}$('uploadFiles').disabled=busy||!queue.length;$('uploadFiles').textContent=queue.length?`Upload ${queue.length} file${queue.length!==1?'s':''}`:'Upload files';}
 $('fileInput').addEventListener('change',e=>{addFiles(e.target.files);e.target.value='';});
 for(const evt of ['dragenter','dragover'])$('dropZone').addEventListener(evt,e=>{e.preventDefault();$('dropZone').classList.add('dragover');});for(const evt of ['dragleave','drop'])$('dropZone').addEventListener(evt,e=>{e.preventDefault();$('dropZone').classList.remove('dragover');});$('dropZone').addEventListener('drop',e=>addFiles(e.dataTransfer.files));
-function upload(f,progress){return new Promise((resolve,reject)=>{const x=new XMLHttpRequest();x.open('POST',endpoint('/api/upload'));x.timeout=10*60*1000;x.setRequestHeader('X-Pocket','1');x.setRequestHeader('X-View',mode);x.setRequestHeader('X-File-Name',encodeURIComponent(f.name));x.setRequestHeader('Content-Type',f.type||'application/octet-stream');x.upload.onprogress=e=>{if(e.lengthComputable)progress(Math.round(e.loaded/e.total*100));};x.onload=()=>{if(x.status>=200&&x.status<300)resolve();else{let msg='Upload failed.';try{msg=JSON.parse(x.responseText).error||msg;}catch{}reject(apiError(msg,x.status));}};x.onerror=x.ontimeout=()=>reject(apiError('Upload interrupted. Check your network.',0));x.send(f);});}
+function upload(f,progress){return new Promise((resolve,reject)=>{const x=new XMLHttpRequest();x.open('POST',endpoint('/api/upload'));x.timeout=10*60*1000;x.setRequestHeader('X-Pocket','1');x.setRequestHeader('X-View',mode);x.setRequestHeader('X-Account',username);x.setRequestHeader('X-File-Name',encodeURIComponent(f.name));x.setRequestHeader('Content-Type',f.type||'application/octet-stream');x.upload.onprogress=e=>{if(e.lengthComputable)progress(Math.round(e.loaded/e.total*100));};x.onload=()=>{if(x.status>=200&&x.status<300)resolve();else{let msg='Upload failed.';try{msg=JSON.parse(x.responseText).error||msg;}catch{}reject(apiError(msg,x.status));}};x.onerror=x.ontimeout=()=>reject(apiError('Upload interrupted. Check your network.',0));x.send(f);});}
 $('uploadFiles').addEventListener('click',async()=>{if(busy||!queue.length)return;busy=true;renderQueue();errorAt('addError','');let done=0;try{for(const f of [...queue]){await upload(f,pct=>{$('uploadFiles').textContent=`Uploading ${done+1}/${done+queue.length} · ${pct}%`;});done++;queue=queue.filter(x=>x!==f);}if($('addDialog').open)$('addDialog').close();toast(`${done} file${done===1?'':'s'} saved.`);}catch(e){if(e.status===401)handleError(e);else errorAt('addError',`${done?`${done} saved. `:''}${e.message} Remaining files can be retried.`);}finally{busy=false;renderQueue();await sync(true);}});
 $('generateCode').addEventListener('click',async()=>{const b=$('generateCode');b.disabled=true;try{const x=await api('/api/code','POST',{});currentCode=x.code;codeExpires=x.expires;tick();}catch(e){handleError(e);}finally{b.disabled=false;}});
 $('copyCode').addEventListener('click',()=>{if(currentCode)copy(currentCode);});
 function renderSessions(sessions){const n=$('sessionList');n.replaceChildren();$('revokeAll').disabled=!sessions.length&&!currentCode;if(!sessions.length){n.append(make('span','muted','No active browser sessions.'));return;}for(const s of sessions){const r=make('div','session-row'),v=make('div');v.append(make('strong','',s.label),make('small','','Expires at '+new Date(s.expires).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})));const b=make('button','button secondary small','Lock');b.type='button';b.addEventListener('click',()=>revoke({id:s.id}));r.append(v,b);n.append(r);}}
 async function revoke(data){try{await api('/api/revoke','POST',data);if(data.all){currentCode=null;codeExpires=0;tick();}await sync(true);toast(data.all?'All browsers locked.':'Browser locked.');}catch(e){handleError(e);}}
-$('revokeAll').addEventListener('click',()=>revoke({all:true}));$('unpair').addEventListener('click',async()=>{if(!confirm('Unenroll your phone and lock all browsers? You will need your private setup key to enroll again.'))return;try{await api('/api/unpair','POST',{});showGate(false,'Phone unenrolled. Enter your private setup key to enroll again.');}catch(e){handleError(e);}});
+$('revokeAll').addEventListener('click',()=>revoke({all:true}));$('unpair').addEventListener('click',async()=>{const managed=Boolean(username);if(!confirm(managed?'Sign out and lock all browsers?':'Unenroll your phone and lock all browsers?'))return;try{await api('/api/unpair','POST',{});if(managed)accountTab='signin';showGate(false,managed?'Signed out.':'Phone unenrolled.');}catch(e){handleError(e);}});
 function tick(){if(!role)return;if(mode==='desktop'&&expires){if(expires<=Date.now()){showGate(true,'Your 15-minute session expired. Generate a new code.');return;}$('sessionClock').textContent=`Session ${remaining(expires)} left`;}if(mode==='phone'){if(currentCode&&codeExpires>Date.now()){$('phoneCode').textContent=currentCode.slice(0,3)+' '+currentCode.slice(3);$('codeCountdown').textContent=`Expires in ${remaining(codeExpires)}`;$('copyCode').hidden=false;$('revokeAll').disabled=false;}else{currentCode=null;codeExpires=0;$('phoneCode').textContent='••• •••';$('codeCountdown').textContent='No active code';$('copyCode').hidden=true;}}}
-setInterval(tick,500);setInterval(()=>{if(role&&!document.hidden)sync();},8000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();if(role)sync();}});window.addEventListener('online',()=>{if(role)sync(true);else if(started)boot();});window.addEventListener('offline',()=>setNet(false));
+setInterval(tick,500);setInterval(()=>{if(role&&!document.hidden)sync();},15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();if(role)sync();}});window.addEventListener('online',()=>{if(role)sync(true);else if(started)boot();});window.addEventListener('offline',()=>setNet(false));
 boot();

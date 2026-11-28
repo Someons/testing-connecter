@@ -3,11 +3,43 @@
 <body>
 <header class="topbar"><a class="brand" href="/" aria-label="PocketLink home"><span class="brand-mark"><svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="5" y="3" width="12" height="21" rx="3" stroke="currentColor" stroke-width="2"/><path d="M10 20h2M19 8l5 5-5 5m5-5H11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Pocket<span class="brand-accent">Link</span><small>PRIVATE TRANSFER</small></span></a><div class="top-actions"><span id="netStatus" class="status-pill" role="status"><span class="status-dot"></span><span>Connecting</span></span><button class="icon-button" id="themeButton" type="button" aria-label="Toggle light and dark mode" title="Toggle theme"></button><button id="logout" class="button secondary small" type="button" hidden>Lock</button></div></header>
 <main id="main">
-<section class="gate" id="gate" hidden><div class="gate-copy"><div class="eyebrow"><span class="mini-dot"></span> YOUR PRIVATE DIGITAL POCKET</div><h1>Your phone.<br>Within <em>reach.</em></h1><p>Move the important things between your phone and browser. Use a one-time code to open your private inbox in any browser.</p><div class="feature-strip"><span>Single-use codes</span><span>Temporary access</span><span>Private inbox</span></div></div><div class="gate-card"><div class="gate-icon" id="gateIcon"></div><div class="eyebrow" id="gateEyebrow">BROWSER ACCESS</div><h2 id="gateTitle">Unlock your inbox</h2><p id="gateDescription">Generate a six-digit access code on your phone, then enter it here.</p><form id="gateForm"><label for="gateInput" id="gateLabel">One-time access code</label><input id="gateInput" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" maxlength="6" required><label for="browserName" id="browserLabel">Browser name (optional)</label><input id="browserName" type="text" maxlength="60" placeholder="e.g. My laptop"><button class="button primary wide" id="gateSubmit" type="submit">Unlock inbox</button><p class="error" id="gateError" role="alert" hidden></p></form><div class="gate-foot" id="gateFoot">Codes expire after two minutes and can be used only once.</div><a id="switchMode" class="text-link" href="/phone">Set up my phone instead</a></div></section>
+<section class="gate" id="gate" hidden>
+  <div class="gate-copy">
+    <div class="eyebrow"><span class="mini-dot"></span> PRIVATE TRANSFER</div>
+    <h1>Your phone.<br>Within <em>reach.</em></h1>
+    <p>Save notes, links, and files in your own inbox. Open it on another device with a one-time code.</p>
+  </div>
+  <div class="gate-card">
+    <div class="gate-icon" id="gateIcon"></div>
+    <div class="eyebrow" id="gateEyebrow"></div>
+    <h2 id="gateTitle"></h2>
+    <p id="gateDescription"></p>
+    <div id="accountTabs" class="dialog-tabs" aria-label="Account options" hidden>
+      <button type="button" data-account-tab="signup">Sign up</button>
+      <button type="button" data-account-tab="signin">Sign in</button>
+    </div>
+    <form id="gateForm">
+      <label for="accountName" id="accountNameLabel">Username</label>
+      <input id="accountName" type="text" maxlength="24" autocomplete="username"
+        autocapitalize="none" spellcheck="false" placeholder="your-username">
+      <label for="gateInput" id="gateLabel"></label>
+      <input id="gateInput" class="code-input" required>
+      <label for="browserName" id="browserLabel">Browser name (optional)</label>
+      <input id="browserName" type="text" maxlength="60" placeholder="e.g. My laptop">
+      <button class="button primary wide" id="gateSubmit" type="submit"></button>
+      <p class="error" id="gateError" role="alert" hidden></p>
+    </form>
+    <div class="gate-foot" id="gateFoot"></div>
+    <div class="gate-links">
+      <a id="switchMode" class="text-link" href="/phone">Create an account</a>
+      <button id="legacyToggle" class="text-link" type="button">Use the original inbox</button>
+    </div>
+  </div>
+</section>
 <div id="workspace" class="workspace" hidden>
 <aside class="sidebar"><div class="side-caption">WORKSPACE</div><nav id="sideNav" aria-label="Inbox categories"></nav><div class="sidebar-bottom"><div class="storage-label"><span>Storage</span><span id="storagePct">0%</span></div><div class="meter"><span id="storageFill"></span></div><div class="muted small-text" id="storageText">0 B used</div><div class="privacy-note"><span class="privacy-icon" id="privacyIcon"></span><div><strong>Private by design</strong><small id="privacyText">Only paired devices have access.</small></div></div></div></aside>
 <section class="content"><div class="content-intro"><div><div class="eyebrow" id="greeting">PERSONAL WORKSPACE</div><h1 id="pageTitle">Your pocket<span>.</span></h1><p id="pageSubtitle">Everything you've shared, in one place.</p></div><button id="newButton" class="button primary" type="button"><span class="plus">+</span> Add something</button></div>
-<div id="phonePanel" class="phone-panel" hidden><section class="access-card"><div class="access-copy"><div class="eyebrow">TEMPORARY ACCESS</div><h2>Give a browser access.</h2><p>Generate a one-time code and type it into the browser. It will unlock for 15 minutes.</p><button id="generateCode" class="button primary" type="button">Generate access code</button></div><div class="code-box"><div class="code-value" id="phoneCode" aria-live="polite">••• •••</div><div class="code-meta"><span id="codeCountdown">No active code</span><button class="text-link" id="copyCode" hidden>Copy code</button></div></div></section><section class="session-card"><div class="session-heading"><div><div class="eyebrow">DEVICE CONTROL</div><h2>Browser sessions</h2></div><button id="revokeAll" class="button secondary small" type="button">Lock all</button></div><div id="sessionList" class="session-list"><span class="muted">No active browser sessions.</span></div><details class="phone-settings"><summary>Phone settings</summary><p>Unenroll this phone and revoke browser access. Your saved inbox stays in PocketLink.</p><button id="unpair" class="button danger small" type="button">Unenroll phone</button></details></section></div>
+<div id="phonePanel" class="phone-panel" hidden><section class="access-card"><div class="access-copy"><div class="eyebrow">TEMPORARY ACCESS</div><h2>Give a browser access.</h2><p id="accessHelp">Generate a one-time code and enter it on the other device. It unlocks for 15 minutes.</p><button id="generateCode" class="button primary" type="button">Generate access code</button></div><div class="code-box"><div class="code-value" id="phoneCode" aria-live="polite">••• •••</div><div class="code-meta"><span id="codeCountdown">No active code</span><button class="text-link" id="copyCode" hidden>Copy code</button></div></div></section><section class="session-card"><div class="session-heading"><div><div class="eyebrow">DEVICE CONTROL</div><h2>Browser sessions</h2></div><button id="revokeAll" class="button secondary small" type="button">Lock all</button></div><div id="sessionList" class="session-list"><span class="muted">No active browser sessions.</span></div><details class="phone-settings"><summary>Phone settings</summary><p id="unpairHelp">Unenroll this phone and revoke browser access. Your saved inbox stays in PocketLink.</p><button id="unpair" class="button danger small" type="button">Unenroll phone</button></details></section></div>
 <section class="hero" id="desktopHero"><div class="hero-content"><div class="eyebrow"><span class="mini-dot"></span> YOUR CONNECTION IS READY</div><h2>From your phone<br>to your fingertips.</h2><p>Text, links, pictures and files — ready when you open your inbox on another device.</p><div class="hero-badges"><span id="sessionClock">Temporary session</span><span>One private inbox</span></div></div><div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="art-phone"><div class="art-speaker"></div><div class="art-tile art-a"><i></i><b></b><b></b></div><div class="art-tile art-b"><i></i><b></b><b></b></div><div class="art-tile art-c"><i></i><b></b><b></b></div><div class="art-home"></div></div><div class="art-browser"><div class="art-dots"><i></i><i></i><i></i></div><div class="art-lines"><i></i><i></i><i></i></div><div class="art-browser-check">✓</div></div><div class="art-arrow">↗</div></div></section>
 <div class="stats" id="stats"></div>
 <div class="section-heading"><div><div class="eyebrow">YOUR CONTENT</div><h2 id="listTitle">All items</h2></div><span id="itemCount" class="muted small-text"></span></div><div class="toolbar"><div class="search-wrap"><span id="searchIcon"></span><input id="search" type="search" placeholder="Search notes, files, links..." aria-label="Search inbox"></div><select id="sort" aria-label="Sort inbox"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Name A–Z</option></select><button id="refresh" class="icon-button" type="button" aria-label="Refresh inbox" title="Refresh inbox"></button></div>
