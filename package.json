@@ -1,0 +1,8 @@
+{
+  "name": "pocketlink",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": { "start": "node --env-file-if-exists=.env.local server.js", "test": "node --test" }
+}
