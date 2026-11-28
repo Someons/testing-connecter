@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { createHandler } from './lib/pocket.js';
+import { accountHandler } from './lib/accounts.js';
 import { sqliteStore } from './lib/sqlite.js';
 
 const data = new URL('./.pocketlink/', import.meta.url);
@@ -18,7 +18,7 @@ if (!process.env.POCKETLINK_SETUP_KEY) {
 }
 const setupKey = process.env.POCKETLINK_SETUP_KEY ?? (await readFile(keyPath, 'utf8')).trim();
 const store = sqliteStore(new URL('local.sqlite', data));
-const handle = createHandler({ store, setupKey, secure: false });
+const handle = accountHandler({ store, setupKey, secure: false });
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/phone', ['index.html', 'text/html; charset=utf-8']],

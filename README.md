@@ -1,6 +1,10 @@
 # PocketLink
 
-A personal inbox shared between one enrolled phone and temporary browser sessions. Save notes and links, transfer files, search the inbox, and lock individual browser sessions from your phone.
+PocketLink gives each account a private inbox for notes, links, and files. Create an account at `/phone` with a username and a password of at least 12 characters. On another device, enter your username and a six-digit code from the signed-in device. Codes expire after two minutes and browser sessions last 15 minutes.
+
+Keep the password in your password manager. Password reset and account deletion are currently unavailable. Signing in again with your password signs out the previous control device and locks its temporary browser sessions.
+
+The existing setup-key inbox remains available under **Use the original inbox**. New accounts use separate storage and do not need that key.
 
 ## Run locally
 
@@ -17,5 +21,5 @@ Run `npm test` for automated checks.
 
 Codes are single-use and expire after two minutes. A browser session lasts 15 minutes. Unenrolling the phone locks all browsers. If you lose the enrolled browser, rotate the setup key in Vercel and redeploy to enroll again.
 
-Hosted files are limited to 3 MiB each. The inbox holds up to 150 items and 30 MiB total. The web upload works from a phone's file picker. This release uses browser uploads and does not register an Android share target.
+Hosted files are limited to 3 MiB each. Each public account has 4 MiB of inbox storage and up to 150 items. This installation allows up to 32 public accounts to fit the current free hosting plan. The original inbox retains its 30 MiB quota. The web upload works from a phone's file picker.
 
