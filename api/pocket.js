@@ -1,4 +1,4 @@
-import { createHandler } from '../lib/pocket.js';
+import { accountHandler } from '../lib/accounts.js';
 import { redisStore } from '../lib/redis.js';
 
 const {
@@ -11,5 +11,6 @@ const store = UPSTASH_REDIS_REST_URL && UPSTASH_REDIS_REST_TOKEN
   ? redisStore(UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN)
   : null;
 
-const handler = createHandler({ store, setupKey, secure: true });
+const handler = accountHandler({ store, setupKey, secure: true,
+  clientAddress: request => request.headers.get('x-vercel-forwarded-for') });
 export { handler as GET, handler as POST, handler as DELETE };
