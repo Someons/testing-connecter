@@ -1,0 +1,5 @@
+.env*
+!.env.example
+.pocketlink/
+.vercel/
+node_modules/
